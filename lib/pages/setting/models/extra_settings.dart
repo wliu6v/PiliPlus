@@ -215,6 +215,13 @@ List<SettingsModel> get extraSettings => [
     defaultVal: false,
   ),
   const SwitchModel(
+    title: '长按直接添加到稍后再看',
+    subtitle: '开启后长按视频卡片直接添加到稍后再看，关闭则显示弹框',
+    leading: Icon(Icons.watch_later_outlined),
+    setKey: SettingBoxKey.longPressToWatchLater,
+    defaultVal: false,
+  ),
+  const SwitchModel(
     title: '启用AI总结',
     subtitle: '视频详情页开启AI总结',
     leading: Icon(Icons.engineering_outlined),

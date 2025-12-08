@@ -6,6 +6,7 @@ import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/src/extension_navigation.dart';
@@ -35,6 +36,12 @@ void imageSaveDialog({
   Orientation orientation = .landscape,
   double aspectRatio = Style.aspectRatio16x9,
 }) {
+  if (Pref.longPressToWatchLater && (aid != null || bvid != null)) {
+    // UserHttp.toViewLater already shows success/error toasts.
+    UserHttp.toViewLater(aid: aid, bvid: bvid);
+    return;
+  }
+
   Get.key.currentState!.push(
     PublishRoute(
       transitionDuration: const Duration(milliseconds: 200),

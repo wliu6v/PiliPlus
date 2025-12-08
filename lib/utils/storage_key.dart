@@ -47,6 +47,8 @@ abstract final class SettingBoxKey {
       fullScreenGestureReverse = 'fullScreenGestureReverse',
       enableBackgroundPlay = 'enableBackgroundPlay',
       continuePlayInBackground = 'continuePlayInBackground',
+      // 长按直接添加到稍后再看
+      longPressToWatchLater = 'longPressToWatchLater',
       appRcmd = 'appRcmd',
       rcmdSource = 'rcmdSource',
       enableSaveLastData = 'enableSaveLastData',
