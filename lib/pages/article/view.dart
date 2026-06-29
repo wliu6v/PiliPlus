@@ -98,25 +98,31 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
     super.initState();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // 让 controller 拿到本页 scrollController, 用于恢复上次阅读位置
-    controller.articleScrollController = scrollController;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scrollController.hasClients) {
-        controller.showTitle.value =
-            scrollController.positions.last.pixels >= 45;
-      }
-    });
+  // 文章页使用 PrimaryScrollController，阅读位置跟着它保存和恢复。
+  ScrollController? _positionController;
+
+  void _onScroll() {
+    final positionController = _positionController;
+    if (positionController != null && positionController.hasClients) {
+      controller.saveReadingPosition(positionController.position.pixels);
+    }
   }
 
   @override
-  void listener() {
-    super.listener();
-    if (scrollController.hasClients) {
-      controller.saveReadingPosition(scrollController.position.pixels);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final primary = PrimaryScrollController.of(context);
+    if (!identical(_positionController, primary)) {
+      _positionController?.removeListener(_onScroll);
+      _positionController = primary..addListener(_onScroll);
+      controller.articleScrollController = primary;
     }
+  }
+
+  @override
+  void dispose() {
+    _positionController?.removeListener(_onScroll);
+    super.dispose();
   }
 
   @override
@@ -426,11 +432,11 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                     return;
                   }
                 }
-                
-                final cvId = controller.type == 'read' 
-                    ? 'cv${controller.id}' 
+
+                final cvId = controller.type == 'read'
+                    ? 'cv${controller.id}'
                     : controller.id;
-                
+
                 await PinService.setPinnedItem(
                   PinItem(
                     type: PinType.article,
