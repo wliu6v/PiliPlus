@@ -22,6 +22,7 @@ import 'package:PiliPlus/pages/mine/widgets/later_item.dart';
 import 'package:PiliPlus/pages/mine/widgets/sub_item.dart';
 import 'package:PiliPlus/services/pin_service.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
+import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -106,6 +107,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                         .history => Obx(_buildHistory),
                         .later => Obx(_buildLater),
                         .sub => Obx(_buildSub),
+                        .download => Obx(_buildDownloads),
                       },
                   ],
                 ),
@@ -509,6 +511,98 @@ class _MediaPageState extends CommonPageState<MinePage>
       onPushDetail: () => Get.toNamed(
         '/subscription',
       )?.whenComplete(() => _autoRefresh(controller.subCtr!)),
+    );
+  }
+
+  Widget _buildDownloads() {
+    final list = controller.downloadList;
+    final secondary = theme.colorScheme.secondary;
+    return Column(
+      children: [
+        Divider(
+          height: 20,
+          color: theme.colorScheme.outline.withValues(alpha: 0.1),
+        ),
+        ListTile(
+          dense: true,
+          onTap: () => Get.toNamed('/download'),
+          title: Padding(
+            padding: const EdgeInsets.only(left: 10),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: '离线缓存  ',
+                    style: TextStyle(fontSize: 16, fontWeight: .bold),
+                  ),
+                  TextSpan(
+                    text: '${list.length}  ',
+                    style: TextStyle(color: secondary),
+                  ),
+                  WidgetSpan(
+                    child: Icon(
+                      Icons.arrow_forward_ios,
+                      size: 18,
+                      color: secondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          trailing: IconButton(
+            tooltip: '刷新',
+            onPressed: controller.refreshDisplayedSection,
+            icon: const Icon(Icons.refresh, size: 20),
+          ),
+        ),
+        if (list.isEmpty)
+          const SizedBox(
+            height: 120,
+            child: Center(child: Text('暂无离线缓存')),
+          )
+        else
+          SizedBox(
+            height: 180,
+            child: ListView.separated(
+              padding: const .only(left: 20, top: 10, right: 20),
+              scrollDirection: .horizontal,
+              itemCount: list.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              itemBuilder: (_, index) {
+                final item = list[index];
+                return SizedBox(
+                  width: 180,
+                  child: InkWell(
+                    onTap: () => Get.toNamed('/download'),
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        NetworkImgLayer(
+                          src: item.cover,
+                          width: 180,
+                          height: 101,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.showTitle,
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                        ),
+                        Text(
+                          DateFormatUtils.chatFormat(item.timeUpdateStamp),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.outline,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     );
   }
 

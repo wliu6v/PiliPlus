@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/models/user/stat.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/models_new/history/data.dart';
@@ -18,6 +19,7 @@ import 'package:PiliPlus/models_new/sub/sub/data.dart';
 import 'package:PiliPlus/models_new/sub/sub/list.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
@@ -87,6 +89,13 @@ class MineController extends GetxController with AccountMixin {
   HistoryCtr? historyCtr;
   LaterCtr? laterCtr;
   SubCtr? subCtr;
+  final RxList<BiliDownloadEntryInfo> downloadList =
+      <BiliDownloadEntryInfo>[].obs;
+  bool _listeningDownloads = false;
+
+  DownloadService? get _downloadService => Get.isRegistered<DownloadService>()
+      ? Get.find<DownloadService>()
+      : null;
 
   Iterable<MineRefreshMixin> tabCtr() sync* {
     if (favCtr != null) yield favCtr!;
@@ -107,9 +116,40 @@ class MineController extends GetxController with AccountMixin {
           laterCtr = LaterCtr();
         case .sub:
           subCtr = SubCtr();
+        case .download:
+          _bindDownloads();
       }
     }
   }
+
+  void _bindDownloads() {
+    final service = _downloadService;
+    if (service == null || _listeningDownloads) return;
+    service.flagNotifier.add(_syncDownloads);
+    _listeningDownloads = true;
+    _refreshDownloads();
+  }
+
+  Future<void> _refreshDownloads() async {
+    final service = _downloadService;
+    if (service == null) {
+      downloadList.clear();
+      return;
+    }
+    await service.waitForInitialization;
+    _syncDownloads();
+  }
+
+  void _syncDownloads() {
+    final service = _downloadService;
+    if (service == null) {
+      downloadList.clear();
+      return;
+    }
+    downloadList.assignAll(service.downloadList);
+  }
+
+  Future<void> refreshDisplayedSection() => onRefresh(isManual: false);
 
   @override
   void onInit() {
@@ -300,14 +340,30 @@ class MineController extends GetxController with AccountMixin {
 
   Future<void> onRefresh({bool isManual = true}) {
     if (!accountService.isLogin.value) {
+      if (mineTabs.contains(MineTabType.download)) {
+        return _refreshDownloads();
+      }
       return Future.syncValue(null);
     }
     if (isManual) {
       queryUserInfo();
     }
-    return Future.wait(
-      tabCtr().map((ctr) => ctr.onRefresh(isManual: isManual)),
-    );
+    final futures = <Future<void>>[
+      ...tabCtr().map((ctr) => ctr.onRefresh(isManual: isManual)),
+    ];
+    if (mineTabs.contains(MineTabType.download)) {
+      futures.add(_refreshDownloads());
+    }
+    return Future.wait(futures);
+  }
+
+  @override
+  void onClose() {
+    if (_listeningDownloads) {
+      _downloadService?.flagNotifier.remove(_syncDownloads);
+    }
+    downloadList.close();
+    super.onClose();
   }
 
   @override
