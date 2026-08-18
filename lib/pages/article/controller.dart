@@ -201,8 +201,12 @@ class ArticleController extends CommonDynController
     if (_hasRestoredPosition) return;
     _hasRestoredPosition = true;
 
-    final savedPosition = ArticleReadingPositionService.getReadingPosition(_articleKey);
-    if (savedPosition != null && savedPosition > 0 && articleScrollController != null) {
+    final savedPosition = ArticleReadingPositionService.getReadingPosition(
+      _articleKey,
+    );
+    if (savedPosition != null &&
+        savedPosition > 0 &&
+        articleScrollController != null) {
       // 延迟一帧后恢复位置，确保内容已渲染
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (articleScrollController?.hasClients == true) {
@@ -219,7 +223,10 @@ class ArticleController extends CommonDynController
       'saveArticlePosition_$_articleKey',
       const Duration(milliseconds: 1000),
       () {
-        ArticleReadingPositionService.saveReadingPosition(_articleKey, position);
+        ArticleReadingPositionService.saveReadingPosition(
+          _articleKey,
+          position,
+        );
       },
     );
   }
