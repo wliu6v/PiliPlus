@@ -938,6 +938,9 @@ abstract final class Pref {
   static bool get longPressToWatchLater =>
       _setting.get(SettingBoxKey.longPressToWatchLater, defaultValue: false);
 
+  static bool get autoRemoveFromWatchLater =>
+      _setting.get(SettingBoxKey.autoRemoveFromWatchLater, defaultValue: false);
+
   static bool get historyPause =>
       _localCache.get(LocalCacheKey.historyPause, defaultValue: false);
 

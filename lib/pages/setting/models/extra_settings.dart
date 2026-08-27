@@ -222,6 +222,13 @@ List<SettingsModel> get extraSettings => [
     defaultVal: false,
   ),
   const SwitchModel(
+    title: '自动移出稍后再看',
+    subtitle: '从稍后再看进入时，播放完毕或进度达95%后点下一集则自动移除',
+    leading: Icon(Icons.playlist_remove),
+    setKey: SettingBoxKey.autoRemoveFromWatchLater,
+    defaultVal: false,
+  ),
+  const SwitchModel(
     title: '启用AI总结',
     subtitle: '视频详情页开启AI总结',
     leading: Icon(Icons.engineering_outlined),
