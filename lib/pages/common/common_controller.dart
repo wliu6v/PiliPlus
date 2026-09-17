@@ -70,6 +70,16 @@ mixin ScrollOrRefreshMixin {
       if (refresh &&
           (isCurrent?.call() ?? true) &&
           positions.every(current.contains)) {
+        // Use the visible page's refresh callback and animation together.
+        // The first position belongs to the active content in nested pages.
+        for (final position in positions) {
+          final indicator = position.context.notificationContext
+              ?.findAncestorStateOfType<RefreshIndicatorState>();
+          if (indicator != null) {
+            await indicator.show();
+            return;
+          }
+        }
         await onRefresh();
       }
     } finally {
