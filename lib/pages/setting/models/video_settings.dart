@@ -317,6 +317,7 @@ Future<BaseItem> _resolveSampleItem(String keyword, bool isAudio) async {
   }
 
   final urlRes = await VideoHttp.videoUrl(
+    qn: 80,
     cid: cid,
     bvid: bvid,
     tryLook: Pref.p1080,
