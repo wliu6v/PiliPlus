@@ -128,8 +128,9 @@ void main() {
     );
     addTearDown(monitor.dispose);
     await monitor.refresh();
-    monitor.pause();
-    monitor.resume(checkImmediately: false);
+    monitor
+      ..pause()
+      ..resume(checkImmediately: false);
     expect(checks, 1);
     ready = false;
     monitor.invalidateAndRefresh();
