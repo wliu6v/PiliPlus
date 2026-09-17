@@ -156,6 +156,7 @@ class LiveMessageStream {
   static final _zlib = ZLibDecoder();
 
   bool _active = true;
+  bool get isActive => _active;
   WebSocketChannel? _channel;
   StreamSubscription? _socketSubscription;
   Timer? _timer;
@@ -208,6 +209,7 @@ class LiveMessageStream {
       );
       _channel?.sink.add(authPackage.marshal());
     } catch (e) {
+      close();
       SmartDialog.showToast("弹幕地址链接失败: $e");
     }
   }

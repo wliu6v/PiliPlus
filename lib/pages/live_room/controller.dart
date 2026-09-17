@@ -25,6 +25,7 @@ import 'package:PiliPlus/models_new/live/live_trace/data.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
+import 'package:PiliPlus/pages/live_room/live_room_monitor.dart';
 import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -96,6 +97,40 @@ class LiveRoomController extends GetxController
   @override
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
 
+  final isWaitingForLive = false.obs;
+  final connectionMessage = '正在连接直播间…'.obs;
+  late final LiveRoomMonitor _roomMonitor;
+  bool _roomActive = true;
+  bool _autoFullScreenFlag = false;
+
+  void suspendRoom() {
+    _roomActive = false;
+    _roomMonitor.pause();
+    stopService();
+  }
+
+  void resumeRoom() {
+    if (isClosed) return;
+    _roomActive = true;
+    final shouldCheck = isWaitingForLive.value || !isLoaded.value;
+    _roomMonitor.resume(checkImmediately: shouldCheck);
+    if (shouldCheck) {
+      startLiveMsgStream();
+    }
+  }
+
+  void _waitForLive() {
+    isWaitingForLive.value = true;
+    isLoaded.value = false;
+    connectionMessage.value = '当前直播间未开播，开播后将自动播放';
+    videoUrl = null;
+    liveTime.value = null;
+    _stopLiveTimeTimer();
+    _stopSizeSub();
+    plPlayerController.pause();
+    startLiveMsgStream();
+  }
+
   void startService({bool startDM = true}) {
     _startLiveTimeTimer();
     _startLiveTraceTimer();
@@ -111,6 +146,7 @@ class LiveRoomController extends GetxController
   @override
   void onInit() {
     super.onInit();
+    _roomMonitor = LiveRoomMonitor(check: _checkLiveRoom);
     Future.wait(
       [queryLiveUrl(autoFullScreenFlag: true), queryLiveInfoH5()],
     ).whenComplete(_initLiveTraceIfNeeded);
@@ -135,56 +171,95 @@ class LiveRoomController extends GetxController
     );
   }
 
-  Future<void> queryLiveUrl({bool autoFullScreenFlag = false}) async {
-    currentQn.value ??= .fromCode(
-      await ConnectivityUtils.isWiFi
-          ? Pref.liveQuality
-          : Pref.liveQualityCellular,
-    );
-    final res = await LiveHttp.liveRoomInfo(
-      roomId: roomId,
-      qn: currentQn.value!.code,
-      onlyAudio: plPlayerController.onlyPlayAudio.value,
-    );
-    if (res case Success(:final response)) {
-      if (response.liveStatus != 1) {
-        _showDialog('当前直播间未开播');
-        return;
-      }
-      final playurl = response.playurlInfo?.playurl;
-      if (playurl == null) {
-        _showDialog('无法获取播放地址');
-        return;
-      }
+  Future<void> queryLiveUrl({bool autoFullScreenFlag = false}) {
+    _autoFullScreenFlag = autoFullScreenFlag;
+    return _roomMonitor.refresh();
+  }
 
-      // uid
-      ruid = response.uid;
+  bool _codecHasUrl(CodecItem codec) => codec.urlInfo.isNotEmpty;
 
-      // roomId
-      if (response.roomId case final roomId?) {
-        this.roomId = roomId;
-      }
+  bool _streamHasUrl(Stream item) => item.format.any(
+    (format) => format.codec.any(_codecHasUrl),
+  );
 
-      // live time
-      liveTime.value = response.liveTime;
-      _startLiveTimeTimer();
-
-      isPortrait.value = response.isPortrait ?? false;
-      stream = playurl.stream;
-      _initStreamIndex();
-      await Future.wait([
-        ?initLiveUrl(
+  Future<bool> _checkLiveRoom(bool Function() isCurrent) async {
+    try {
+      currentQn.value ??= .fromCode(
+        await ConnectivityUtils.isWiFi
+            ? Pref.liveQuality
+            : Pref.liveQualityCellular,
+      );
+      if (!isCurrent()) return false;
+      final res = await LiveHttp.liveRoomInfo(
+        roomId: roomId,
+        qn: currentQn.value!.code,
+        onlyAudio: plPlayerController.onlyPlayAudio.value,
+      );
+      if (!isCurrent()) return false;
+      if (res case Success(:final response)) {
+        ruid = response.uid;
+        if (response.roomId case final roomId?) {
+          this.roomId = roomId;
+        }
+        if (!isLoaded.value && isMainLogin) {
+          await _fetchBlockRules();
+        }
+        if (!isCurrent()) return false;
+        startLiveMsgStream();
+        if (response.liveStatus != 1) {
+          _waitForLive();
+          return false;
+        }
+        final available = response.playurlInfo?.playurl?.stream;
+        if (available == null ||
+            available.isEmpty ||
+            !available.any(_streamHasUrl)) {
+          connectionMessage.value = '主播已开播，正在获取播放地址…';
+          return false;
+        }
+        stream = available.where(_streamHasUrl).toList();
+        for (final item in stream) {
+          item.format.removeWhere((format) => !format.codec.any(_codecHasUrl));
+          for (final format in item.format) {
+            format.codec.removeWhere((codec) => !_codecHasUrl(codec));
+          }
+        }
+        isPortrait.value = response.isPortrait ?? false;
+        streamIndex = formatIndex = codecIndex = liveUrlIndex = 0;
+        _initStreamIndex();
+        final fullscreen = _autoFullScreenFlag;
+        _autoFullScreenFlag = false;
+        await initLiveUrl(
           streamIndex: streamIndex,
           formatIndex: formatIndex,
           codecIndex: codecIndex,
           liveUrlIndex: liveUrlIndex,
-        ),
-        if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
-      ]);
-      isLoaded.value = true;
-    } else {
-      _showDialog(res.toString());
+          autoplay: false,
+          autoFullScreenFlag: fullscreen,
+        );
+        if (!isCurrent()) return false;
+        if (plPlayerController.dataStatus.value != .loaded) {
+          connectionMessage.value = '播放连接失败，正在重试…';
+          return false;
+        }
+        await plPlayerController.play();
+        if (!isCurrent()) return false;
+        liveTime.value = response.liveTime;
+        _startLiveTimeTimer();
+        isWaitingForLive.value = false;
+        isLoaded.value = true;
+        return true;
+      }
+      connectionMessage.value = isWaitingForLive.value
+          ? '当前直播间未开播，连接暂时失败，正在重试…'
+          : '直播间连接失败，正在重试…';
+    } catch (error) {
+      if (isCurrent()) {
+        connectionMessage.value = '直播间连接失败，正在重试…';
+        if (kDebugMode) debugPrint('Live room connection failed: $error');
+      }
     }
+    return false;
   }
 
   late List<Stream> stream;
@@ -225,6 +300,8 @@ class LiveRoomController extends GetxController
     int formatIndex = 0,
     int codecIndex = 0,
     int liveUrlIndex = 0,
+    bool autoplay = true,
+    bool autoFullScreenFlag = false,
   }) {
     this.streamIndex = streamIndex;
     this.formatIndex = formatIndex;
@@ -241,7 +318,12 @@ class LiveRoomController extends GetxController
     // 以服务端返回的码率为准
     currentQn.value = item.currentQn;
     videoUrl = VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex);
-    return playerInit()?.whenComplete(_startSizeSub);
+    return playerInit(
+      autoplay: autoplay,
+      autoFullScreenFlag: autoFullScreenFlag,
+    )?.whenComplete(() {
+      if (!isClosed && _roomActive) _startSizeSub();
+    });
   }
 
   Future<void> queryLiveInfoH5() async {
@@ -256,37 +338,33 @@ class LiveRoomController extends GetxController
     }
   }
 
-  void _showDialog(String title) {
-    showDialog(
-      context: Get.context!,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: Text(
-              '关闭',
-              style: TextStyle(color: ThemeUtils.theme.colorScheme.outline),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              if (plPlayerController.isDesktopPip) {
-                plPlayerController.exitDesktopPip();
-              }
-              Get
-                ..back()
-                ..back();
-            },
-            child: const Text('退出'),
-          ),
-        ],
-      ),
-    );
+  @override
+  void _danmakuListener(dynamic obj) {
+    try {
+      if (!_roomActive) return;
+      switch (obj['cmd']) {
+        case 'LIVE':
+          if (isWaitingForLive.value || !isLoaded.value) {
+            connectionMessage.value = '主播已开播，正在连接…';
+            _roomMonitor.refresh();
+          }
+          return;
+        case 'PREPARING':
+          _waitForLive();
+          _roomMonitor.invalidateAndRefresh();
+          return;
+      }
+    } catch (error) {
+      if (kDebugMode) debugPrint('Live room event failed: $error');
+      return;
+    }
+    super._danmakuListener(obj);
   }
 
   @override
   void onClose() {
+    _roomActive = false;
+    _roomMonitor.dispose();
     stopService();
     super.onClose();
   }

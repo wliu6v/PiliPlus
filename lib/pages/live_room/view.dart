@@ -163,6 +163,13 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     }
     plPlayerController.danmakuController = liveController.danmakuController;
     _setPlayCallBack();
+    liveController.resumeRoom();
+    if (liveController.isWaitingForLive.value || !liveController.isLoaded.value) {
+      liveController.startService(startDM: false);
+      if (!mounted) return;
+      plPlayerController.addStatusLister(playerListener);
+      return;
+    }
     liveController.startService(startDM: false);
     if (plPlayerController.playerStatus.isPlaying &&
         plPlayerController.cid == null) {
@@ -188,7 +195,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     plPlayerController.removeStatusLister(playerListener);
     liveController
       ..danmakuController?.clear()
-      ..stopService()
+      ..suspendRoom()
       ..isPlaying = plPlayerController.playerStatus.isPlaying;
     super.didPushNext();
   }
@@ -199,9 +206,13 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         ..danmakuController?.resume()
         ..startService();
     } else {
-      liveController
-        ..danmakuController?.pause()
-        ..stopService();
+      liveController.danmakuController?.pause();
+      if (liveController.isWaitingForLive.value ||
+          !liveController.isLoaded.value) {
+        liveController.stopService(stopDM: false);
+      } else {
+        liveController.stopService();
+      }
     }
   }
 
@@ -228,6 +239,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (plPlayerController.visible = state == .resumed) {
+      liveController.resumeRoom();
       if (!plPlayerController.showDanmaku) {
         liveController
           ..refreshMsgIfNeeded()
@@ -236,6 +248,10 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       }
     } else if (state == .paused) {
       liveController.stopService(stopDM: false);
+      if (liveController.isWaitingForLive.value ||
+          !liveController.isLoaded.value) {
+        liveController.suspendRoom();
+      }
       plPlayerController
         ..showDanmaku = false
         ..danmakuController?.clear();
@@ -326,7 +342,19 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                   ),
           );
         }
-        return const SizedBox.shrink();
+        return ColoredBox(
+          color: Colors.black,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                liveController.connectionMessage.value,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70),
+              ),
+            ),
+          ),
+        );
       },
     );
     if (liveController.showSuperChat &&
