@@ -9,6 +9,7 @@ import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
+import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/later/page_controller.dart';
@@ -23,7 +24,6 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/update.dart';
 import 'package:collection/collection.dart';
-import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,7 +74,6 @@ class MainController extends GetxController
   late bool directExitOnBack = Pref.directExitOnBack;
 
   static const _period = 5 * 60 * 1000;
-  late int _lastSelectTime = 0;
 
   @override
   void onInit() {
@@ -315,34 +314,31 @@ class MainController extends GetxController
       } else if (currentNav == NavigationBarType.dynamics) {
         setDynCount();
       }
-    } else {
-      if (currentNav == NavigationBarType.mine &&
-          Get.isRegistered<MineController>()) {
-        Get.find<MineController>().refreshDisplayedSection();
-      }
-      int now = DateTime.now().millisecondsSinceEpoch;
-      if (now - _lastSelectTime < 500) {
-        EasyThrottle.throttle(
-          'topOrRefresh',
-          const Duration(milliseconds: 500),
-          () => switch (currentNav) {
-            .home => homeController.showRefresh(),
-            .dynamics => dynamicController.showRefresh(),
-            .later => laterPageController.showRefresh(),
-            .mine => null,
-          },
-        );
-      } else {
-        if (currentNav == NavigationBarType.home) {
-          homeController.toTopOrRefresh();
-        } else if (currentNav == NavigationBarType.dynamics) {
-          dynamicController.toTopOrRefresh();
-        } else if (currentNav == NavigationBarType.later) {
-          laterPageController.toTopOrRefresh();
-        }
-      }
-      _lastSelectTime = now;
     }
+  }
+
+  Future<void> onNavigationGesture(int index, bool forceRefresh) async {
+    if (index != selectedIndex.value) {
+      setIndex(index);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (isClosed || index != selectedIndex.value) return;
+    if (navigationBars[index] == NavigationBarType.mine) {
+      if (Get.isRegistered<MineController>()) {
+        await Get.find<MineController>().refreshDisplayedSection();
+      }
+      return;
+    }
+    final ScrollOrRefreshMixin target = switch (navigationBars[index]) {
+      NavigationBarType.home => homeController,
+      NavigationBarType.dynamics => dynamicController,
+      NavigationBarType.later => laterPageController,
+      NavigationBarType.mine => throw StateError('mine is handled above'),
+    };
+    await target.onNavigationGesture(
+      forceRefresh: forceRefresh,
+      isCurrent: () => !isClosed && index == selectedIndex.value,
+    );
   }
 
   void setSearchBar() {

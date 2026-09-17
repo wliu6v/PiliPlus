@@ -4,7 +4,7 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:easy_debounce/easy_throttle.dart';
-import 'package:flutter/widgets.dart' show ScrollController, GlobalKey;
+import 'package:flutter/widgets.dart' show ScrollController, GlobalKey, Curves;
 import 'package:get/get.dart';
 
 mixin RefreshImplMixin on ScrollOrRefreshMixin {
@@ -19,6 +19,63 @@ mixin ScrollOrRefreshMixin {
   ScrollController get scrollController;
 
   GlobalKey<RefreshIndicatorState>? get refreshKey => null;
+
+  // Ordered from the content viewport to any outer collapsing header.
+  List<ScrollController> get navigationScrollControllers => [scrollController];
+
+  bool _navigationGestureRunning = false;
+
+  Future<void> onNavigationGesture({
+    required bool forceRefresh,
+    bool Function()? isCurrent,
+  }) async {
+    if (_navigationGestureRunning) return;
+    final positions = navigationScrollControllers
+        .expand((controller) => controller.positions)
+        .where((position) => position.hasContentDimensions)
+        .toSet()
+        .toList();
+    if (positions.isEmpty) return;
+    final viewport = positions.first.viewportDimension;
+    final distance = positions.fold<double>(
+      0,
+      (total, position) =>
+          total +
+          (position.pixels - position.minScrollExtent).clamp(
+            0,
+            double.infinity,
+          ),
+    );
+    final refresh = forceRefresh || distance < viewport || distance == 0;
+    _navigationGestureRunning = true;
+    try {
+      await Future.wait(
+        positions.map((position) {
+          final top = position.minScrollExtent;
+          if ((position.pixels - top).abs() >= viewport * 7) {
+            position.jumpTo(top);
+            return Future<void>.value();
+          }
+          return position.animateTo(
+            top,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+          );
+        }),
+      );
+      // A route or nested tab may have changed during the animation.
+      final current = navigationScrollControllers
+          .expand((controller) => controller.positions)
+          .toSet();
+      if (refresh &&
+          (isCurrent?.call() ?? true) &&
+          positions.every(current.contains)) {
+        await onRefresh();
+      }
+    } finally {
+      _navigationGestureRunning = false;
+    }
+  }
 
   void animateToTop() => scrollController.animToTop();
 

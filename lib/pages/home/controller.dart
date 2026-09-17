@@ -31,6 +31,10 @@ class HomeController extends GetxController
   @override
   ScrollController get scrollController => controller.scrollController;
 
+  @override
+  List<ScrollController> get navigationScrollControllers =>
+      controller.navigationScrollControllers;
+
   AccountService accountService = Get.find<AccountService>();
 
   @override

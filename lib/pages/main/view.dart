@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
+import 'package:PiliPlus/common/widgets/navigation_bar_gestures.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
@@ -205,6 +206,20 @@ class _MainAppState extends PopScopeState<MainApp>
           ),
         );
       }
+
+      final padding = MediaQuery.viewPaddingOf(context);
+      bottomNav = TooltipVisibility(
+        visible: false,
+        child: NavigationBarGestures(
+          count: _mainController.navigationBars.length,
+          onGesture: _mainController.onNavigationGesture,
+          horizontalPadding: EdgeInsets.only(
+            left: padding.left + (_mainController.floatingNavBar ? 4 : 0),
+            right: padding.right + (_mainController.floatingNavBar ? 4 : 0),
+          ),
+          child: bottomNav,
+        ),
+      );
 
       if (_mainController.hideBottomBar) {
         if (_mainController.barOffset case final barOffset?) {

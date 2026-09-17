@@ -13,7 +13,8 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart' show TabController;
+import 'package:material_ui/material_ui.dart'
+    show TabController, ScrollController;
 
 class DynamicsController
     extends CommonDataController<FollowUpModel, FollowUpModel>
@@ -112,6 +113,12 @@ class DynamicsController
     }
     return singleRefresh();
   }
+
+  @override
+  List<ScrollController> get navigationScrollControllers => [
+    ...?controller?.navigationScrollControllers,
+    scrollController,
+  ];
 
   @override
   void animateToTop() {
