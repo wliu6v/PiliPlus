@@ -9,6 +9,7 @@ import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/models_new/live/live_danmaku/danmaku_msg.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
+import 'package:PiliPlus/pages/live_room/widgets/chat_viewport.dart';
 import 'package:PiliPlus/pages/live_room/superchat/superchat_card.dart';
 import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
@@ -56,7 +57,11 @@ class LiveRoomChatPanel extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemCount: liveRoomController.builtLength =
                 liveRoomController.messages.length,
-            physics: platformClampingPhysics,
+            physics: LiveChatScrollPhysics(
+              parent: platformClampingPhysics,
+              followLatest: () =>
+                  liveRoomController.autoScroll && !disableAutoScroll,
+            ),
             itemBuilder: (_, index) {
               liveRoomController.chatSimpleIndex = index;
               final item = liveRoomController.messages[index];

@@ -9,6 +9,7 @@ import 'package:PiliPlus/pages/live_emote/controller.dart';
 import 'package:PiliPlus/pages/live_emote/view.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/live_room/medal/medal_mixin.dart';
+import 'package:PiliPlus/pages/live_room/widgets/composer_size_reporter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' hide TextField;
@@ -40,6 +41,7 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
 
   @override
   void dispose() {
+    liveRoomController.composerHeight.value = 0;
     Get.delete<LiveEmotePanelController>(
       tag: liveController.roomId.toString(),
     );
@@ -51,18 +53,25 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
     return ViewSafeArea(
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 640),
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-            color: theme.colorScheme.surface,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              buildInputView(),
-              Flexible(child: buildPanelContainer(Colors.transparent)),
-            ],
+        child: LiveComposerSizeReporter(
+          onHeightChanged: (height) {
+            if (mounted) liveRoomController.composerHeight.value = height;
+          },
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 640),
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(12),
+              ),
+              color: theme.colorScheme.surface,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                buildInputView(),
+                Flexible(child: buildPanelContainer(Colors.transparent)),
+              ],
+            ),
           ),
         ),
       ),

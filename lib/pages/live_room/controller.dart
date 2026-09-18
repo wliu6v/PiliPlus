@@ -98,6 +98,7 @@ class LiveRoomController extends GetxController
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
 
   final isWaitingForLive = false.obs;
+  final composerHeight = 0.0.obs;
   final connectionMessage = '正在连接直播间…'.obs;
   late final LiveRoomMonitor _roomMonitor;
   bool _roomActive = true;

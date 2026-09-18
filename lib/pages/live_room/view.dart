@@ -31,6 +31,7 @@ import 'package:PiliPlus/pages/live_room/superchat/superchat_card.dart';
 import 'package:PiliPlus/pages/live_room/superchat/superchat_panel.dart';
 import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart';
 import 'package:PiliPlus/pages/live_room/widgets/chat_panel.dart';
+import 'package:PiliPlus/pages/live_room/widgets/chat_viewport.dart';
 import 'package:PiliPlus/pages/live_room/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/pages/webview/view.dart';
@@ -842,12 +843,12 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     );
   }
 
-  Widget get _buildBottomWidget => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(child: _buildChatWidget()),
-      _buildInputWidget,
-    ],
+  Widget get _buildBottomWidget => Obx(
+    () => LiveChatViewport(
+      composerHeight: liveController.composerHeight.value,
+      chat: _buildChatWidget(),
+      input: _buildInputWidget,
+    ),
   );
 
   Widget _buildChatWidget([bool isPP = false]) {
