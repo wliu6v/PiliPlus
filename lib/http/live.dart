@@ -27,6 +27,7 @@ import 'package:PiliPlus/models_new/live/live_search/data.dart';
 import 'package:PiliPlus/models_new/live/live_second_list/data.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/data.dart';
 import 'package:PiliPlus/models_new/live/live_trace/data.dart';
+import 'package:PiliPlus/pages/live_room/live_danmaku_send_confirm.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
@@ -74,11 +75,7 @@ abstract final class LiveHttp {
         'csrf_token': csrf,
       }),
     );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
+    return LiveDanmakuSendConfirm.interpretApiResponse(res.data);
   }
 
   static Future<LoadingState<RoomPlayInfoData>> liveRoomInfo({

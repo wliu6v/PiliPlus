@@ -25,6 +25,7 @@ import 'package:PiliPlus/models_new/live/live_trace/data.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
+import 'package:PiliPlus/pages/live_room/live_danmaku_send_confirm.dart';
 import 'package:PiliPlus/pages/live_room/live_room_monitor.dart';
 import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
@@ -99,6 +100,8 @@ class LiveRoomController extends GetxController
 
   final isWaitingForLive = false.obs;
   final composerHeight = 0.0.obs;
+  bool composerOpen = false;
+  final _sendWatcher = LiveDanmakuSendWatcher();
   final connectionMessage = '正在连接直播间…'.obs;
   late final LiveRoomMonitor _roomMonitor;
   bool _roomActive = true;
@@ -363,9 +366,57 @@ class LiveRoomController extends GetxController
   }
 
   @override
+  void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
+    if (msg is DanmakuMsg) {
+      _sendWatcher.onMessage(msg);
+    }
+    super.addDm(msg, item);
+  }
+
+  Future<LiveDanmakuSendWatchResult> watchSelfDanmaku({
+    required String text,
+    required DateTime sentAt,
+  }) {
+    return _sendWatcher.watch(
+      text: text,
+      mid: mid,
+      sentAt: sentAt,
+      existing: messages,
+    );
+  }
+
+  void restoreFailedDanmaku(List<RichTextItem> draft) {
+    if (isClosed || draft.isEmpty) return;
+    List<RichTextItem> copy() => [
+      for (final item in draft)
+        RichTextItem.fromStart(
+          item.text,
+          rawText: item.rawText,
+          type: item.type,
+          emote: item.emote,
+          id: item.id,
+        ),
+    ];
+    savedDanmaku = copy();
+    void reopen() {
+      if (isClosed) return;
+      savedDanmaku = copy();
+      onSendDanmaku();
+    }
+
+    if (composerOpen) {
+      Get.back();
+      WidgetsBinding.instance.addPostFrameCallback((_) => reopen());
+    } else {
+      reopen();
+    }
+  }
+
+  @override
   void onClose() {
     _roomActive = false;
     _roomMonitor.dispose();
+    _sendWatcher.dispose();
     stopService();
     super.onClose();
   }

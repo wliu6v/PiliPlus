@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
+import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/text_field.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/live.dart';
@@ -8,6 +9,7 @@ import 'package:PiliPlus/pages/fans_medal/medal_setting_mixin.dart';
 import 'package:PiliPlus/pages/live_emote/controller.dart';
 import 'package:PiliPlus/pages/live_emote/view.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
+import 'package:PiliPlus/pages/live_room/live_danmaku_send_confirm.dart';
 import 'package:PiliPlus/pages/live_room/medal/medal_mixin.dart';
 import 'package:PiliPlus/pages/live_room/widgets/composer_size_reporter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -40,7 +42,14 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
   ColorScheme get colorScheme => theme.colorScheme;
 
   @override
+  void initState() {
+    super.initState();
+    liveRoomController.composerOpen = true;
+  }
+
+  @override
   void dispose() {
+    liveRoomController.composerOpen = false;
     liveRoomController.composerHeight.value = 0;
     Get.delete<LiveEmotePanelController>(
       tag: liveController.roomId.toString(),
@@ -190,6 +199,9 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
       }
       message = buffer.toString();
     }
+    final controller = liveRoomController;
+    final draft = _copyDraft(message);
+    final sentAt = DateTime.now();
     final res = await LiveHttp.sendLiveMsg(
       roomId: liveController.roomId,
       msg: message,
@@ -198,16 +210,37 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
       replyMid: replyMid,
       replayDmid: replyDmid,
     );
-    if (res.isSuccess) {
-      hasPub = true;
-      Get.back();
-      liveController
-        ..savedDanmaku?.clear()
-        ..savedDanmaku = null;
-      SmartDialog.showToast('发送成功');
-    } else {
+    if (!res.isSuccess) {
       res.toast();
+      return;
     }
+    hasPub = true;
+    Get.back();
+    controller.savedDanmaku = null;
+    final result = await controller.watchSelfDanmaku(
+      text: message,
+      sentAt: sentAt,
+    );
+    if (result != LiveDanmakuSendWatchResult.missed) return;
+    SmartDialog.showToast('弹幕发送失败');
+    controller.restoreFailedDanmaku(draft);
+  }
+
+  List<RichTextItem> _copyDraft(String message) {
+    if (editController.items.isNotEmpty) {
+      return [
+        for (final item in editController.items)
+          RichTextItem.fromStart(
+            item.text,
+            rawText: item.rawText,
+            type: item.type,
+            emote: item.emote,
+            id: item.id,
+          ),
+      ];
+    }
+    if (message.isEmpty) return const [];
+    return [RichTextItem.fromStart(message)];
   }
 
   @override
