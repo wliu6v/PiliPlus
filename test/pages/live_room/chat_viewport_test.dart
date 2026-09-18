@@ -34,7 +34,10 @@ void main() {
                         valueListenable: composerHeight,
                         builder: (_, value, _) => LiveChatViewport(
                           composerHeight: value,
-                          input: const SizedBox(height: 90),
+                          input: const SizedBox(
+                            key: ValueKey('input'),
+                            height: 90,
+                          ),
                           chat: LiveListView.separated(
                             controller: scroll,
                             physics: LiveChatScrollPhysics(
@@ -80,11 +83,20 @@ void main() {
       // Keyboard animation, taller keyboard, emoji panel, and keyboard dismissal.
       for (final height in [180.0, 280.0, 320.0, 240.0, 48.0, 0.0]) {
         await show(height);
+        expect(find.byKey(const ValueKey('input')), findsOneWidget);
         expect(tester.getRect(find.byKey(const ValueKey('player'))), player);
         final chatBottom = tester.getBottomLeft(find.text('Message 29')).dy;
+        final inputTop = tester
+            .getTopLeft(find.byKey(const ValueKey('input')))
+            .dy;
         final availableBottom = height == 0
             ? size.height - 90
             : tester.getTopLeft(find.byKey(const ValueKey('composer'))).dy;
+        if (height > 90) {
+          expect(inputTop, closeTo(availableBottom, 0.5));
+        } else {
+          expect(inputTop, closeTo(size.height - 90, 0.5));
+        }
         expect(chatBottom, lessThanOrEqualTo(availableBottom));
         expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
         expect(tester.takeException(), isNull);

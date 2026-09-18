@@ -3,6 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 /// Keeps the chat viewport above the live composer without moving the player.
+///
+/// The placeholder input stays mounted. Extra composer height (keyboard or
+/// emoji panel) grows beneath it so the bar slides up instead of being
+/// swapped out for an empty spacer.
 class LiveChatViewport extends StatelessWidget {
   const LiveChatViewport({
     super.key,
@@ -17,16 +21,26 @@ class LiveChatViewport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: chat),
-        if (composerHeight > 0)
-          SizedBox(height: math.min(composerHeight, constraints.maxHeight))
-        else
-          input,
-      ],
-    ),
+    builder: (context, constraints) {
+      final reserved = math.min(
+        math.max(composerHeight, 0.0),
+        constraints.maxHeight,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: chat),
+          Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              input,
+              if (reserved > 0)
+                SizedBox(width: double.infinity, height: reserved),
+            ],
+          ),
+        ],
+      );
+    },
   );
 }
 

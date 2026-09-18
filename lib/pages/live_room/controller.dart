@@ -439,6 +439,7 @@ class LiveRoomController extends GetxController
       toastNotLogin();
       return;
     }
+    if (composerOpen) return;
     getUserMedal();
     Get.key.currentState!.push(
       PublishRoute(
