@@ -249,7 +249,28 @@ class _MainAppState extends PopScopeState<MainApp>
     return bottomNav;
   }
 
-  Widget _sideBar() {
+  final Map<NavigationBarType, GlobalKey> _sidebarKeys = {};
+
+  Widget _sidebarIcon(NavigationBarType type, {bool selected = false}) =>
+      KeyedSubtree(
+        key: _sidebarKeys.putIfAbsent(type, GlobalKey.new),
+        child: _buildIcon(type: type, selected: selected),
+      );
+
+  Widget _sideBar() => TooltipVisibility(
+    visible: false,
+    child: NavigationBarGestures(
+      count: _mainController.navigationBars.length,
+      destinationKeys: [
+        for (final type in _mainController.navigationBars)
+          _sidebarKeys.putIfAbsent(type, GlobalKey.new),
+      ],
+      onGesture: _mainController.onNavigationGesture,
+      child: _sideBarContent(),
+    ),
+  );
+
+  Widget _sideBarContent() {
     if (_mainController.navigationBars.length > 1) {
       if (MediaQuery.isTabletOf(context) && _mainController.optTabletNav) {
         return Padding(
@@ -288,9 +309,9 @@ class _MainAppState extends PopScopeState<MainApp>
                                   child: const SizedBox.shrink(),
                                 )
                               : Text(e.label),
-                          icon: _buildIcon(type: e),
-                          selectedIcon: _buildIcon(
-                            type: e,
+                          icon: _sidebarIcon(e),
+                          selectedIcon: _sidebarIcon(
+                            e,
                             selected: true,
                           ),
                         ),
@@ -314,8 +335,8 @@ class _MainAppState extends PopScopeState<MainApp>
               .map(
                 (e) => NavigationRailDestination(
                   label: Text(e.label),
-                  icon: _buildIcon(type: e),
-                  selectedIcon: _buildIcon(type: e, selected: true),
+                  icon: _sidebarIcon(e),
+                  selectedIcon: _sidebarIcon(e, selected: true),
                 ),
               )
               .toList(),
