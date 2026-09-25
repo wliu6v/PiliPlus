@@ -95,7 +95,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   late final GlobalKey pageKey = GlobalKey();
   late final GlobalKey chatKey = GlobalKey();
   late final GlobalKey scKey = GlobalKey();
-  late final GlobalKey playerKey = GlobalKey();
+  late final GlobalKey playerKey = liveController.playerKey;
 
   @override
   void initState() {
@@ -449,7 +449,10 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     return popScope(
       canPop: !isFullScreen && !plPlayerController.isDesktopPip,
       onPopInvokedWithResult: plPlayerController.onPopInvokedWithResult,
-      child: player,
+      child: Listener(
+        onPointerDown: (_) => liveController.dismissComposerFromPlayer(),
+        child: player,
+      ),
     );
   }
 

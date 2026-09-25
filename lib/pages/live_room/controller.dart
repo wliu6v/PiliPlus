@@ -22,9 +22,9 @@ import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/stream.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/models_new/live/live_trace/data.dart';
-import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
+import 'package:PiliPlus/pages/live_room/send_danmaku/route.dart';
 import 'package:PiliPlus/pages/live_room/live_danmaku_send_confirm.dart';
 import 'package:PiliPlus/pages/live_room/live_room_monitor.dart';
 import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
@@ -434,6 +434,11 @@ class LiveRoomController extends GetxController
     SmartDialog.showToast('账号未登录');
   }
 
+  final playerKey = GlobalKey();
+  LiveDanmakuRoute<void>? _composerRoute;
+
+  void dismissComposerFromPlayer() => _composerRoute?.dismissFromPlayer();
+
   void onSendDanmaku([bool fromEmote = false]) {
     if (kReleaseMode && !isMainLogin) {
       toastNotLogin();
@@ -441,35 +446,37 @@ class LiveRoomController extends GetxController
     }
     if (composerOpen) return;
     getUserMedal();
-    Get.key.currentState!.push(
-      PublishRoute(
-        barrierColor: Colors.transparent,
-        pageBuilder: (context, animation, secondaryAnimation) {
-          return Theme(
-            data: ThemeUtils.darkTheme,
-            child: LiveSendDmPanel(
-              liveRoomController: this,
-              items: savedDanmaku,
-              autofocus: !fromEmote,
-              panelType: fromEmote ? .emoji : .none,
-              onSave: (msg) {
-                if (msg.isEmpty) {
-                  savedDanmaku?.clear();
-                  savedDanmaku = null;
-                } else {
-                  savedDanmaku = msg.toList();
-                }
-              },
-            ),
-          );
-        },
-        transitionDuration: fromEmote
-            ? const Duration(milliseconds: 400)
-            : PlatformUtils.isDesktop
-            ? const Duration(milliseconds: 350)
-            : const Duration(milliseconds: 400),
-      ),
+    final route = LiveDanmakuRoute<void>(
+      playerKey: playerKey,
+      pageBuilder: (context, animation, secondaryAnimation) {
+        return Theme(
+          data: ThemeUtils.darkTheme,
+          child: LiveSendDmPanel(
+            liveRoomController: this,
+            items: savedDanmaku,
+            autofocus: !fromEmote,
+            panelType: fromEmote ? .emoji : .none,
+            onSave: (msg) {
+              if (msg.isEmpty) {
+                savedDanmaku?.clear();
+                savedDanmaku = null;
+              } else {
+                savedDanmaku = msg.toList();
+              }
+            },
+          ),
+        );
+      },
+      transitionDuration: fromEmote
+          ? const Duration(milliseconds: 400)
+          : PlatformUtils.isDesktop
+          ? const Duration(milliseconds: 350)
+          : const Duration(milliseconds: 400),
     );
+    _composerRoute = route;
+    Get.key.currentState!.push(route).whenComplete(() {
+      if (identical(_composerRoute, route)) _composerRoute = null;
+    });
   }
 
   void onAtUser(DanmakuMsg item) {
