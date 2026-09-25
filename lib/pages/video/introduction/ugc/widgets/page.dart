@@ -1,3 +1,4 @@
+import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
@@ -164,7 +165,10 @@ class _PagePanelState extends State<PagePanel> {
                 style: TextStyle(fontSize: 12, color: colorScheme.outline),
               ),
             ),
-            const SizedBox(width: 10),
+            AutoplayToggle(
+              controller: _videoDetailCtr.plPlayerController.playbackMode,
+            ),
+            const SizedBox(width: 6),
             SizedBox(
               height: 34,
               child: TextButton(

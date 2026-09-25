@@ -25,6 +25,7 @@ import 'package:PiliPlus/plugin/pl_player/models/duration.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
+import 'package:PiliPlus/plugin/pl_player/models/playback_mode_controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
@@ -491,7 +492,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   num get sliderScale => isRelative ? durationInMilliseconds * offset : offset;
 
   // 播放顺序相关
-  late PlayRepeat playRepeat = Pref.playRepeat;
+  late final playbackMode = PlaybackModeController(
+    Pref.playRepeat,
+    onChanged: (type) {
+      if (!tempPlayerConf) video.put(VideoBoxKey.playRepeat, type.index);
+    },
+  );
+  PlayRepeat get playRepeat => playbackMode.value;
+  bool _playbackModeDisposed = false;
 
   TextStyle get subTitleStyle => TextStyle(
     height: 1.5,
@@ -1607,8 +1615,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void setPlayRepeat(PlayRepeat type) {
-    playRepeat = type;
-    if (!tempPlayerConf) video.put(VideoBoxKey.playRepeat, type.index);
+    playbackMode.value = type;
   }
 
   void putSubtitleSettings() {
@@ -1652,6 +1659,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     _playerCount = 0;
+    if (!_playbackModeDisposed) {
+      _playbackModeDisposed = true;
+      playbackMode.dispose();
+    }
     if (removeSafeArea) {
       showSystemBar();
     }

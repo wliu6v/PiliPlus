@@ -499,6 +499,7 @@ class VideoDetailController extends GetxController
   void showMediaListPanel(BuildContext context) {
     if (mediaList.isNotEmpty) {
       Widget panel() => MediaListPanel(
+        playbackMode: plPlayerController.playbackMode,
         mediaList: mediaList,
         onChangeEpisode: (episode) {
           try {

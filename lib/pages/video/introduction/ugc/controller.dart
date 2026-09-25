@@ -753,8 +753,17 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     if (Get.isRegistered<RelatedController>(tag: heroTag)) {
       relatedCtr = Get.find<RelatedController>(tag: heroTag);
     } else {
+      final requestedBvid = bvid;
       relatedCtr = Get.put(RelatedController(autoQuery: false), tag: heroTag)
-        ..queryData().whenComplete(playRelated);
+        ..queryData().whenComplete(() {
+          // A delayed recommendation must not override a newer playback choice.
+          if (!isClosed &&
+              bvid == requestedBvid &&
+              videoDetailCtr.plPlayerController.playRepeat ==
+                  PlayRepeat.autoPlayRelated) {
+            playRelated();
+          }
+        });
       return false;
     }
 

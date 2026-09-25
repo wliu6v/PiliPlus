@@ -1,8 +1,10 @@
+
 import 'dart:async' show Timer;
 import 'dart:convert' show utf8;
 import 'dart:io' show Platform;
 import 'dart:typed_data' show Uint8List;
 
+import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/dialog/report.dart';
@@ -1759,6 +1761,11 @@ class HeaderControlState extends State<HeaderControl>
             right: Row(
               mainAxisSize: .min,
               children: [
+                if (isFullScreen && !plPlayerController.isDesktopPip)
+                  AutoplayToggle(
+                    controller: plPlayerController.playbackMode,
+                    fullscreen: true,
+                  ),
                 // show current datetime
                 ...?timeBatteryWidgets,
                 if (PlatformUtils.isDesktop && !plPlayerController.isDesktopPip)

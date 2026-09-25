@@ -22,6 +22,7 @@ import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/models_new/video/video_detail/section.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
+import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
@@ -799,6 +800,10 @@ class _EpisodePanelState extends State<EpisodePanel>
         ),
         if (_isUgc) _buildDataReverseBtn,
         const Spacer(),
+        AutoplayToggle(
+          controller:
+              _introController.videoDetailCtr.plPlayerController.playbackMode,
+        ),
         _buildUiReverseBtn,
         if (!_isSidePanel)
           iconButton(

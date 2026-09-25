@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:PiliPlus/plugin/pl_player/models/playback_mode_controller.dart';
+import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
@@ -24,6 +26,7 @@ class MediaListPanel extends CommonSlidePage {
   const MediaListPanel({
     super.key,
     required this.mediaList,
+    required this.playbackMode,
     required this.onChangeEpisode,
     this.panelTitle,
     required this.bvid,
@@ -36,6 +39,7 @@ class MediaListPanel extends CommonSlidePage {
   });
 
   final RxList<MediaListItemModel> mediaList;
+  final PlaybackModeController playbackMode;
   final ValueChanged<BaseEpisodeItem> onChangeEpisode;
   final String? panelTitle;
   final String bvid;
@@ -99,9 +103,12 @@ class _MediaListPanelState extends State<MediaListPanel>
                 Expanded(
                   child: Text(
                     widget.panelTitle ?? '稍后再看',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 16),
                   ),
                 ),
+                AutoplayToggle(controller: widget.playbackMode),
                 iconButton(
                   iconSize: 20,
                   tooltip: widget.desc ? '顺序播放' : '倒序播放',
