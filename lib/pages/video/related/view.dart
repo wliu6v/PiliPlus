@@ -1,5 +1,3 @@
-import 'package:PiliPlus/pages/video/controller.dart';
-import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -31,28 +29,9 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
 
   @override
   Widget build(BuildContext context) {
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                const Expanded(child: Text('相关推荐')),
-                AutoplayToggle(
-                  controller: Get.find<VideoDetailController>(
-                    tag: widget.heroTag,
-                  ).plPlayerController.playbackMode,
-                ),
-              ],
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.only(top: 7, bottom: 100),
-          sliver: Obx(() => _buildBody(_relatedController.loadingState.value)),
-        ),
-      ],
+    return SliverPadding(
+      padding: const EdgeInsets.only(top: 7, bottom: 100),
+      sliver: Obx(() => _buildBody(_relatedController.loadingState.value)),
     );
   }
 

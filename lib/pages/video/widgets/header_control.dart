@@ -1,10 +1,9 @@
-
 import 'dart:async' show Timer;
 import 'dart:convert' show utf8;
 import 'dart:io' show Platform;
 import 'dart:typed_data' show Uint8List;
 
-import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
+import 'package:PiliPlus/pages/video/widgets/playback_mode_button.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/dialog/report.dart';
@@ -1761,10 +1760,15 @@ class HeaderControlState extends State<HeaderControl>
             right: Row(
               mainAxisSize: .min,
               children: [
-                if (isFullScreen && !plPlayerController.isDesktopPip)
-                  AutoplayToggle(
+                if (!plPlayerController.isDesktopPip)
+                  PlaybackModeButton(
                     controller: plPlayerController.playbackMode,
-                    fullscreen: true,
+                    width: btnWidth,
+                    height: btnHeight,
+                    style: btnStyle,
+                    onChanged: (mode) => SmartDialog.showToast(
+                      plPlayerController.playbackMode.label,
+                    ),
                   ),
                 // show current datetime
                 ...?timeBatteryWidgets,

@@ -1,8 +1,6 @@
-
 import 'dart:io' show Platform;
 import 'dart:math';
 
-import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
@@ -274,6 +272,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             plPlayerController!.play(repeat: true);
           case PlayRepeat.listOrder:
           case PlayRepeat.listCycle:
+          case PlayRepeat.autoPlayQueue:
           case PlayRepeat.autoPlayRelated:
             exitFlag = !introController.nextPlay();
           case PlayRepeat.pause:
@@ -1767,18 +1766,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     Expanded(
                       child: Text(
                         videoDetailController.watchLaterTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: colorScheme.onSecondaryContainer,
                           fontWeight: .bold,
                           letterSpacing: 0.2,
                         ),
                       ),
-                    ),
-                    AutoplayToggle(
-                      controller:
-                          videoDetailController.plPlayerController.playbackMode,
                     ),
                     const Icon(Icons.keyboard_arrow_up_rounded, size: 26),
                   ],

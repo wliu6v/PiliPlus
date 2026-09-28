@@ -1,4 +1,3 @@
-import 'package:PiliPlus/pages/video/widgets/autoplay_toggle.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/ugc_season.dart';
@@ -86,11 +85,7 @@ class _SeasonPanelState extends State<SeasonPanel> {
                     overflow: .ellipsis,
                   ),
                 ),
-                AutoplayToggle(
-                  controller:
-                      _videoDetailController.plPlayerController.playbackMode,
-                ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 15),
                 Image.asset(
                   Assets.livingStatic,
                   color: colorScheme.primary,

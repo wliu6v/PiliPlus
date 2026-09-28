@@ -3,64 +3,47 @@ import 'package:PiliPlus/plugin/pl_player/models/playback_mode_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('pause enables recommendations and persists only actual changes', () {
+  test('cycles pause, existing autoplay, queue only and persists changes', () {
     final writes = <PlayRepeat>[];
     final mode = PlaybackModeController(
       PlayRepeat.pause,
       onChanged: writes.add,
     );
     addTearDown(mode.dispose);
-    expect(mode.autoplayNext, isFalse);
-    mode.setAutoplayNext(true);
+    mode.cycle();
     expect(mode.value, PlayRepeat.autoPlayRelated);
-    mode
-      ..setAutoplayNext(true)
-      ..setAutoplayNext(false);
+    expect(mode.label, '完整自动连播');
+    mode.cycle();
+    expect(mode.value, PlayRepeat.autoPlayQueue);
+    mode.cycle();
     expect(mode.value, PlayRepeat.pause);
-    expect(writes, [PlayRepeat.autoPlayRelated, PlayRepeat.pause]);
+    mode.value = PlayRepeat.pause;
+    expect(writes, [
+      PlayRepeat.autoPlayRelated,
+      PlayRepeat.autoPlayQueue,
+      PlayRepeat.pause,
+    ]);
   });
 
-  for (final initial in [
-    PlayRepeat.listOrder,
-    PlayRepeat.listCycle,
-    PlayRepeat.autoPlayRelated,
-  ]) {
-    test('quick toggle restores ${initial.name}', () {
-      final mode = PlaybackModeController(initial, onChanged: (_) {});
-      addTearDown(mode.dispose);
-      expect(mode.autoplayNext, isTrue);
-      mode.setAutoplayNext(false);
-      expect(mode.value, PlayRepeat.pause);
-      mode.setAutoplayNext(true);
-      expect(mode.value, initial);
-    });
-  }
-
-  test('advanced playback order remains authoritative', () {
-    final mode = PlaybackModeController(PlayRepeat.pause, onChanged: (_) {});
-    addTearDown(mode.dispose);
-    var notifications = 0;
-    mode
-      ..addListener(() => notifications++)
-      ..value = PlayRepeat.listCycle;
-    expect(mode.autoplayNext, isTrue);
-    mode
-      ..setAutoplayNext(false)
-      ..setAutoplayNext(true);
-    expect(mode.value, PlayRepeat.listCycle);
-    expect(notifications, 3);
-    mode.value = PlayRepeat.singleCycle;
-    expect(mode.autoplayNext, isFalse);
-  });
-
-  test('single repeat does not count as continuing to the next video', () {
-    final mode = PlaybackModeController(
+  test('legacy stored indices and advanced modes stay unchanged', () {
+    expect(PlayRepeat.values.take(5), [
+      PlayRepeat.pause,
+      PlayRepeat.listOrder,
       PlayRepeat.singleCycle,
-      onChanged: (_) {},
-    );
-    addTearDown(mode.dispose);
-    expect(mode.autoplayNext, isFalse);
-    mode.setAutoplayNext(true);
-    expect(mode.value, PlayRepeat.autoPlayRelated);
+      PlayRepeat.listCycle,
+      PlayRepeat.autoPlayRelated,
+    ]);
+    for (final initial in [
+      PlayRepeat.listOrder,
+      PlayRepeat.singleCycle,
+      PlayRepeat.listCycle,
+    ]) {
+      final mode = PlaybackModeController(initial, onChanged: (_) {});
+      expect(mode.value, initial);
+      expect(mode.label, initial.label);
+      mode.cycle();
+      expect(mode.value, PlayRepeat.pause);
+      mode.dispose();
+    }
   });
 }
