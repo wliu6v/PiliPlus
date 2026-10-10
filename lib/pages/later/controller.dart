@@ -89,14 +89,15 @@ mixin BaseLaterController
       }
 
       downloadService.downloadVideo(
-        Part(
+        index: 0,
+        page: Part(
           cid: cid,
           page: 1,
           part: item.title ?? '',
           duration: item.duration,
           dimension: item.dimension,
         ),
-        VideoDetailData(
+        videoDetail: VideoDetailData(
           aid: aid,
           bvid: bvid,
           cid: cid,
@@ -106,8 +107,7 @@ mixin BaseLaterController
           owner: item.owner,
           dimension: item.dimension,
         ),
-        null,
-        quality,
+        videoQuality: quality,
       );
       count++;
     }

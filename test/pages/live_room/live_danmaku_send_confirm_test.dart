@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 DanmakuMsg _msg({
   required String text,
-  required Object mid,
+  required int mid,
   required Object ts,
 }) {
   return DanmakuMsg(
@@ -85,13 +85,15 @@ void main() {
   testWidgets('incoming self danmaku confirms a pending send', (tester) async {
     final watcher = LiveDanmakuSendWatcher();
     addTearDown(watcher.dispose);
+    // Live danmaku mids are typed ints since 2.1.6; the pending send may still
+    // carry a string mid, so the comparison must stay type-tolerant.
     final future = watcher.watch(
       text: 'hello',
-      mid: 42,
+      mid: '42',
       sentAt: sentAt,
       existing: const [],
     );
-    watcher.onMessage(_msg(text: 'hello', mid: '42', ts: 1_780_000_002));
+    watcher.onMessage(_msg(text: 'hello', mid: 42, ts: 1_780_000_002));
     expect(await future, LiveDanmakuSendWatchResult.confirmed);
   });
 
