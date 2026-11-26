@@ -23,7 +23,7 @@ class AudioSessionHandler {
     // 耳机拔出暂停
     _session.becomingNoisyEventStream.listen((_) {
       videoPlayerServiceHandler?.onPause?.call() ??
-          PlPlayerController.pauseIfExists();
+          PlPlayerController.pauseIfExists(isManual: true);
     });
   }
 

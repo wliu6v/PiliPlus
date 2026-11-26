@@ -155,14 +155,34 @@ class LiveMessageStream {
 
   static final _zlib = ZLibDecoder();
 
+  /// 认证成功，开始收发消息
+  void Function()? onReady;
+
+  /// 连接被动断开：网络异常、服务端关闭、心跳超时。主动 [close] 不回调
+  void Function()? onDisconnected;
+
+  static const _connectTimeout = Duration(seconds: 10);
+  static const _authTimeout = Duration(seconds: 15);
+  // 心跳间隔 30s，超过该时长没有任何数据视为连接已失效
+  static const _staleTimeout = Duration(seconds: 45);
+
   bool _active = true;
   bool get isActive => _active;
   WebSocketChannel? _channel;
   StreamSubscription? _socketSubscription;
   Timer? _timer;
+  Timer? _authTimer;
+  DateTime? _lastReceived;
   static const String logTag = "LiveStreamService";
 
-  Future<void> init() async {
+  void _disconnected() {
+    if (!_active) return;
+    final callback = onDisconnected;
+    close();
+    callback?.call();
+  }
+
+  Future<void> init({bool silent = false}) async {
     final authPackage = AuthPackage(
       header: const PackageHeader(
         protocolVer: 1,
@@ -184,33 +204,39 @@ class LiveMessageStream {
     try {
       Future<WebSocketChannel> getSocket() async {
         for (final server in servers) {
+          if (!_active) break;
+          final channel = WebSocketChannel.connect(Uri.parse(server));
           try {
-            final channel = WebSocketChannel.connect(Uri.parse(server));
-            await channel.ready;
+            await channel.ready.timeout(_connectTimeout);
             return channel;
-          } catch (_) {}
+          } catch (_) {
+            channel.sink.close().ignore();
+          }
         }
         throw Exception("all servers connect failed");
       }
 
-      _channel = await getSocket();
+      final channel = await getSocket();
       if (!_active) {
         if (kDebugMode) logger.i("$logTag init inactive $hashCode");
-        close();
+        channel.sink.close().ignore();
         return;
       }
+      _channel = channel;
       // logger
       //   ..d('$logTag ===> TCP连接建立')
       //   ..d('$logTag ===> 发送认证包');
-      _socketSubscription = _channel?.stream.listen(
+      _socketSubscription = channel.stream.listen(
         onData,
-        onDone: close,
-        onError: (_) => close(),
+        onDone: _disconnected,
+        onError: (_) => _disconnected(),
       );
-      _channel?.sink.add(authPackage.marshal());
+      channel.sink.add(authPackage.marshal());
+      _authTimer = Timer(_authTimeout, _disconnected);
     } catch (e) {
-      close();
-      SmartDialog.showToast("弹幕地址链接失败: $e");
+      if (!_active) return;
+      _disconnected();
+      if (!silent) SmartDialog.showToast("弹幕地址链接失败: $e");
     }
   }
 
@@ -247,12 +273,22 @@ class LiveMessageStream {
       return;
     }
     if (kDebugMode) logger.i("$logTag 直播间信息流认证成功 $hashCode");
+    _authTimer?.cancel();
+    _authTimer = null;
+    if (_timer != null) return;
     int heartBeatCount = 1;
-    _timer ??= Timer.periodic(const Duration(seconds: 30), (timer) {
+    _timer = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (!_active) {
         if (kDebugMode) logger.i("$logTag heartBeat inactive $hashCode");
         timer.cancel();
         close();
+        return;
+      }
+      final lastReceived = _lastReceived;
+      if (lastReceived != null &&
+          DateTime.now().difference(lastReceived) > _staleTimeout) {
+        if (kDebugMode) logger.i("$logTag heartBeat timeout $hashCode");
+        _disconnected();
         return;
       }
       if (kDebugMode) logger.i("$logTag heartBeat $hashCode");
@@ -266,10 +302,12 @@ class LiveMessageStream {
       try {
         _channel?.sink.add(package.marshal());
       } catch (_) {
-        timer.cancel();
+        _disconnected();
+        return;
       }
       heartBeatCount++;
     });
+    onReady?.call();
   }
 
   void addEventListener(void Function(dynamic) func) {
@@ -278,6 +316,7 @@ class LiveMessageStream {
 
   @pragma('vm:notify-debugger-on-exception')
   void onData(dynamic data) {
+    _lastReceived = DateTime.now();
     final header = PackageHeaderRes.fromBytesData(data as Uint8List);
     if (header != null) {
       //心跳包回复不用处理
@@ -317,6 +356,8 @@ class LiveMessageStream {
     if (kDebugMode) logger.i("$logTag close $hashCode");
     _timer?.cancel();
     _timer = null;
+    _authTimer?.cancel();
+    _authTimer = null;
     _eventListeners.clear();
     _socketSubscription?.cancel();
     _socketSubscription = null;

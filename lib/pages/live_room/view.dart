@@ -208,12 +208,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         ..startService();
     } else {
       liveController.danmakuController?.pause();
-      if (liveController.isWaitingForLive.value ||
-          !liveController.isLoaded.value) {
-        liveController.stopService(stopDM: false);
-      } else {
-        liveController.stopService();
-      }
+      liveController.stopService(stopDM: !liveController.keepsDanmakuOnStop);
     }
   }
 
@@ -239,6 +234,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    liveController.onAppLifecycleChanged(state);
     if (plPlayerController.visible = state == .resumed) {
       liveController.resumeRoom();
       if (!plPlayerController.showDanmaku) {

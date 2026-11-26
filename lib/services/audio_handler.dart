@@ -104,7 +104,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> pause() {
     return onPause?.call() ??
-        PlPlayerController.pauseIfExists() ??
+        PlPlayerController.pauseIfExists(isManual: true) ??
         Future.syncValue(null);
   }
 

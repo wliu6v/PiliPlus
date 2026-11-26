@@ -48,7 +48,7 @@ abstract final class IOSPipHelper {
         if (call.arguments as bool) {
           PlPlayerController.playIfExists();
         } else {
-          PlPlayerController.pauseIfExists();
+          PlPlayerController.pauseIfExists(isManual: true);
         }
       case 'skip':
         if (PlPlayerController.instance case final ctr?) {

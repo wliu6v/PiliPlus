@@ -25,12 +25,15 @@ import 'package:PiliPlus/models_new/live/live_trace/data.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
 import 'package:PiliPlus/pages/live_room/send_danmaku/route.dart';
+import 'package:PiliPlus/pages/live_room/live_danmaku_backfill.dart';
 import 'package:PiliPlus/pages/live_room/live_danmaku_send_confirm.dart';
+import 'package:PiliPlus/pages/live_room/live_playback_watchdog.dart';
 import 'package:PiliPlus/pages/live_room/live_room_monitor.dart';
 import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/models/pause_cause.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/services/service_locator.dart';
@@ -45,6 +48,7 @@ import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/extension/rx_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -55,6 +59,7 @@ import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:collection/collection.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -104,10 +109,22 @@ class LiveRoomController extends GetxController
   final _sendWatcher = LiveDanmakuSendWatcher();
   final connectionMessage = '正在连接直播间…'.obs;
   late final LiveRoomMonitor _roomMonitor;
+  late final LivePlaybackWatchdog _watchdog;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _roomActive = true;
   bool _autoFullScreenFlag = false;
+  // 本次重连由自动恢复触发，期间用户手动暂停则不再自动播放
+  bool _autoRecovering = false;
+  bool _recoveryNotified = false;
+  // 回到前台时仍停留在非手动暂停，允许自动恢复
+  bool _resumeOnForeground = false;
+  // 离开页面期间播放器可能被其他页面使用，返回时还原暂停来源
+  PauseCause? _suspendedPauseCause;
 
   void suspendRoom() {
+    if (_roomActive) {
+      _suspendedPauseCause = plPlayerController.pauseCause;
+    }
     _roomActive = false;
     _roomMonitor.pause();
     stopService();
@@ -115,6 +132,9 @@ class LiveRoomController extends GetxController
 
   void resumeRoom() {
     if (isClosed) return;
+    if (!_roomActive) {
+      plPlayerController.pauseCause = _suspendedPauseCause;
+    }
     _roomActive = true;
     final shouldCheck = isWaitingForLive.value || !isLoaded.value;
     _roomMonitor.resume(checkImmediately: shouldCheck);
@@ -123,7 +143,89 @@ class LiveRoomController extends GetxController
     }
   }
 
+  /// 播放停止时是否保留弹幕连接：等待开播、异常中断、重连中都不断开
+  bool get keepsDanmakuOnStop =>
+      isWaitingForLive.value ||
+      !isLoaded.value ||
+      plPlayerController.pauseCause == null ||
+      _roomMonitor.isBusy;
+
+  bool get _backgroundPlayAllowed =>
+      PlatformUtils.isDesktop ||
+      plPlayerController.continuePlayInBackground.value ||
+      (Platform.isIOS && IOSPipHelper.isActive);
+
+  void onAppLifecycleChanged(AppLifecycleState state) {
+    switch (state) {
+      case .resumed:
+        final cause = plPlayerController.pauseCause;
+        _resumeOnForeground = cause == .system || cause == .interrupt;
+        _watchdog.hurry();
+        retryMsgStreamNow();
+      case .paused || .detached:
+        _resumeOnForeground = false;
+        // 不允许后台播放时，避免重连在后台开始播放
+        if (!_backgroundPlayAllowed && isLoaded.value) {
+          _roomMonitor.pause();
+        }
+      default:
+    }
+  }
+
+  // 返回 null 表示当前不应处于播放状态
+  LivePlaybackSample? _playbackSample() {
+    if (isClosed || !_roomActive) return null;
+    if (isWaitingForLive.value || !isLoaded.value || _roomMonitor.isBusy) {
+      return null;
+    }
+    final player = plPlayerController;
+    if (!player.isLive || player.dataStatus.value == .loading) return null;
+    final playing = player.playerStatus.isPlaying;
+    final cause = playing ? null : player.pauseCause;
+    if (playing) {
+      _resumeOnForeground = false;
+    } else if (cause == .user || (cause != null && !_resumeOnForeground)) {
+      return null;
+    }
+    final inBackground = switch (WidgetsBinding.instance.lifecycleState) {
+      .hidden || .paused || .detached => true,
+      _ => false,
+    };
+    if (inBackground && (cause != null || !_backgroundPlayAllowed)) {
+      return null;
+    }
+    return (playing: playing, position: player.positionInMilliseconds);
+  }
+
+  Future<void> _recoverPlayback() async {
+    final player = plPlayerController;
+    final cause = player.pauseCause;
+    if (cause == .interrupt) {
+      // 通话等占用期间无法取回音频焦点，等下次再试
+      final granted = await audioSessionHandler?.setActive(true) ?? true;
+      if (!granted) return;
+      if (_playbackSample() == null || player.playerStatus.isPlaying) return;
+    }
+    if (kDebugMode) debugPrint('Live playback stopped ($cause), reconnecting');
+    if (cause == null && !_recoveryNotified) {
+      _recoveryNotified = true;
+      SmartDialog.showToast('直播中断，正在自动恢复…');
+    }
+    _autoRecovering = true;
+    _roomMonitor.refresh();
+  }
+
+  void _onConnectivityChanged(List<ConnectivityResult> result) {
+    if (isClosed || !_roomActive) return;
+    if (result.every((e) => e == ConnectivityResult.none)) return;
+    // 网络恢复或切换后不必等下一次重试
+    if (_roomMonitor.isBusy) _roomMonitor.refresh();
+    retryMsgStreamNow();
+    _watchdog.hurry();
+  }
+
   void _waitForLive() {
+    _autoRecovering = false;
     isWaitingForLive.value = true;
     isLoaded.value = false;
     connectionMessage.value = '当前直播间未开播，开播后将自动播放';
@@ -151,6 +253,16 @@ class LiveRoomController extends GetxController
   void onInit() {
     super.onInit();
     _roomMonitor = LiveRoomMonitor(check: _checkLiveRoom);
+    _watchdog = LivePlaybackWatchdog(
+      sample: _playbackSample,
+      recover: _recoverPlayback,
+    )..start();
+    if (PlatformUtils.isMobile) {
+      _connectivitySub = Connectivity().onConnectivityChanged.listen(
+        _onConnectivityChanged,
+        onError: (_) {},
+      );
+    }
     Future.wait(
       [queryLiveUrl(autoFullScreenFlag: true), queryLiveInfoH5()],
     ).whenComplete(_initLiveTraceIfNeeded);
@@ -177,6 +289,7 @@ class LiveRoomController extends GetxController
 
   Future<void> queryLiveUrl({bool autoFullScreenFlag = false}) {
     _autoFullScreenFlag = autoFullScreenFlag;
+    _autoRecovering = false;
     return _roomMonitor.refresh();
   }
 
@@ -246,8 +359,12 @@ class LiveRoomController extends GetxController
           connectionMessage.value = '播放连接失败，正在重试…';
           return false;
         }
-        await plPlayerController.play();
-        if (!isCurrent()) return false;
+        if (!_autoRecovering || plPlayerController.pauseCause != .user) {
+          await plPlayerController.play();
+          if (!isCurrent()) return false;
+        }
+        _autoRecovering = false;
+        _recoveryNotified = false;
         liveTime.value = response.liveTime;
         _startLiveTimeTimer();
         isWaitingForLive.value = false;
@@ -415,6 +532,8 @@ class LiveRoomController extends GetxController
   @override
   void onClose() {
     _roomActive = false;
+    _watchdog.stop();
+    _connectivitySub?.cancel();
     _roomMonitor.dispose();
     _sendWatcher.dispose();
     stopService();

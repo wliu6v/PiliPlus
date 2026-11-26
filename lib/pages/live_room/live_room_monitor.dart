@@ -17,6 +17,9 @@ class LiveRoomMonitor {
   bool _pending = false;
   int _generation = 0;
 
+  /// Whether a check is in flight or a retry is scheduled.
+  bool get isBusy => _running || (_timer?.isActive ?? false);
+
   void pause() {
     _active = false;
     _generation++;

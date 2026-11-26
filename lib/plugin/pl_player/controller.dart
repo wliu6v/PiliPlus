@@ -24,6 +24,7 @@ import 'package:PiliPlus/plugin/pl_player/models/double_tap_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/duration.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
+import 'package:PiliPlus/plugin/pl_player/models/pause_cause.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_mode_controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
@@ -81,6 +82,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static PlPlayerController? _instance;
 
   PlayerStatus playerStatus = .paused;
+
+  /// 最近一次暂停的来源，播放后清空
+  PauseCause? pauseCause;
 
   final Rx<DataStatus> dataStatus = Rx(.none);
 
@@ -581,9 +585,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static Future<void>? pauseIfExists({
     bool notify = true,
     bool isInterrupt = false,
+    bool isManual = false,
   }) {
     if (_instance?.playerStatus.isPlaying ?? false) {
-      return _instance?.pause(notify: notify, isInterrupt: isInterrupt);
+      return _instance?.pause(
+        notify: notify,
+        isInterrupt: isInterrupt,
+        isManual: isManual,
+      );
     }
     return null;
   }
@@ -972,6 +981,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       var media = ctr.current.last;
       if (!isLive) media = media.copyWith(start: ctr.state.position);
+      pauseCause = null;
       return ctr.open(media, play: true);
     }
     return null;
@@ -1134,7 +1144,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (event.startsWith('tcp: ffurl_read returned ') ||
               event.startsWith("Failed to open https://") ||
               event.startsWith("Can not open external file https://")) {
-            Timer(const Duration(milliseconds: 3000), refreshPlayer);
+            // 期间已切换数据源或用户手动暂停时不再重开
+            final source = dataSource;
+            Timer(const Duration(milliseconds: 3000), () {
+              if (identical(source, dataSource) && pauseCause != .user) {
+                refreshPlayer();
+              }
+            });
           }
           return;
         }
@@ -1233,6 +1249,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await seekTo(Duration.zero);
     }
 
+    pauseCause = null;
     await _videoPlayerController?.play();
 
     audioSessionHandler?.setActive(true);
@@ -1241,7 +1258,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   /// 暂停播放
-  Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
+  Future<void> pause({
+    bool notify = true,
+    bool isInterrupt = false,
+    bool isManual = false,
+  }) async {
+    // 手动暂停后，其他来源的暂停不覆盖用户意图
+    if (isManual) {
+      pauseCause = .user;
+    } else if (pauseCause != .user) {
+      pauseCause = isInterrupt ? .interrupt : .system;
+    }
     await _videoPlayerController?.pause();
     playerStatus = .paused;
 
@@ -1383,7 +1410,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await videoPlayerController!.seek(Duration.zero);
       await videoPlayerController!.play();
     } else if (videoPlayerController!.state.playing) {
-      await pause();
+      await pause(isManual: true);
     } else {
       await play(hideControls: false);
     }

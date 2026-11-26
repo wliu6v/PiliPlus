@@ -27,38 +27,122 @@ mixin _LiveDMStreamMixin
     return const SizedBox.shrink();
   });
 
+  // The stream is wanted from start until stop, including while reconnecting.
+  bool _wantMsgStream = false;
+  bool _fetchingDmInfo = false;
+  // Set when a connection ends, so the next one fills the gap from history.
+  bool _dmNeedsBackfill = false;
+  Timer? _dmRetryTimer;
+  int _dmRetryCount = 0;
+
   void startLiveMsgStream() {
+    _wantMsgStream = true;
     if (messages.isEmpty) {
       prefetchDM();
       if (showSuperChat) getSuperChatMsg();
     }
-    if (_msgStream != null) {
+    if (_msgStream != null || _fetchingDmInfo || _dmRetryTimer != null) {
       return;
     }
-    if (dmInfo != null) {
-      initDm(dmInfo!);
-      return;
-    }
-    LiveHttp.liveRoomGetDanmakuToken(roomId: roomId).then((res) {
-      if (res case Success(:final response)) {
-        initDm(dmInfo = response);
+    _connectMsgStream();
+  }
+
+  Future<void> _connectMsgStream() async {
+    if (dmInfo == null) {
+      _fetchingDmInfo = true;
+      final res = await LiveHttp.liveRoomGetDanmakuToken(roomId: roomId);
+      _fetchingDmInfo = false;
+      if (isClosed) return;
+      final info = res.dataOrNull;
+      dmInfo = info;
+      if (!_wantMsgStream || _msgStream != null) return;
+      if (info == null) {
+        _retryMsgStream();
+        return;
       }
-    });
+    }
+    initDm(dmInfo!);
   }
 
   Future<void> initDm(LiveDmInfoData info) async {
-    if (info.hostList.isEmpty) return;
-    _msgStream =
-        LiveMessageStream(
-            streamToken: info.token,
-            roomId: roomId,
-            uid: Accounts.heartbeat.mid,
-            servers: info.hostList
-                .map((host) => 'wss://${host.host}:${host.wssPort}/sub')
-                .toList(),
-          )
-          ..addEventListener(_danmakuListener)
-          ..init();
+    if (info.hostList.isEmpty) {
+      dmInfo = null;
+      _retryMsgStream();
+      return;
+    }
+    final stream = LiveMessageStream(
+      streamToken: info.token,
+      roomId: roomId,
+      uid: Accounts.heartbeat.mid,
+      servers: info.hostList
+          .map((host) => 'wss://${host.host}:${host.wssPort}/sub')
+          .toList(),
+    )..addEventListener(_danmakuListener);
+    stream
+      ..onReady = () {
+        if (identical(_msgStream, stream)) _onMsgStreamReady();
+      }
+      ..onDisconnected = () {
+        if (identical(_msgStream, stream)) _onMsgStreamDisconnected();
+      };
+    _msgStream = stream;
+    // Only the first failure is worth a toast; retries stay quiet.
+    stream.init(silent: _dmRetryCount > 0);
+  }
+
+  void _onMsgStreamReady() {
+    _dmRetryCount = 0;
+    if (_dmNeedsBackfill) {
+      _dmNeedsBackfill = false;
+      _backfillDm();
+    }
+  }
+
+  void _onMsgStreamDisconnected() {
+    _msgStream = null;
+    _dmNeedsBackfill = true;
+    // The token and hosts may have expired along with the connection.
+    dmInfo = null;
+    if (isClosed || !_wantMsgStream) return;
+    _retryMsgStream();
+  }
+
+  void _retryMsgStream() {
+    _dmRetryTimer?.cancel();
+    // 2s, 4s, 8s, 16s, then every 30s.
+    final seconds = _dmRetryCount < 4 ? 2 << _dmRetryCount : 30;
+    _dmRetryCount++;
+    _dmRetryTimer = Timer(Duration(seconds: seconds), () {
+      _dmRetryTimer = null;
+      if (isClosed || !_wantMsgStream || _msgStream != null) return;
+      _connectMsgStream();
+    });
+  }
+
+  /// Skips the remaining backoff, e.g. when the app returns to the foreground.
+  void retryMsgStreamNow() {
+    if (_dmRetryTimer == null) return;
+    _dmRetryTimer!.cancel();
+    _dmRetryTimer = null;
+    _connectMsgStream();
+  }
+
+  // The server only keeps the latest few messages, so a long gap stays partial.
+  Future<void> _backfillDm() async {
+    if (messages.isEmpty) return;
+    final res = await LiveHttp.liveRoomDmPrefetch(roomId: roomId);
+    if (isClosed) return;
+    if (res case Success(:final response?)) {
+      final missing = LiveDanmakuBackfill.missing(
+        shown: messages,
+        history: response.where(
+          (item) => !isBlocked(item.text, item.extra.mid),
+        ),
+      );
+      for (final item in missing) {
+        addDm(item);
+      }
+    }
   }
 
   void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
@@ -211,7 +295,14 @@ mixin _LiveDMStreamMixin
   }
 
   void stopLiveMsgStream() {
-    _msgStream?.close();
-    _msgStream = null;
+    _wantMsgStream = false;
+    _dmRetryTimer?.cancel();
+    _dmRetryTimer = null;
+    _dmRetryCount = 0;
+    if (_msgStream != null) {
+      _dmNeedsBackfill = true;
+      _msgStream!.close();
+      _msgStream = null;
+    }
   }
 }

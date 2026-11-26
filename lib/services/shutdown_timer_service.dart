@@ -87,7 +87,11 @@ class ShutdownTimerService {
             _isWaiting = true;
           } else {
             _durationInMinutes = 0;
-            (onPause ?? player?.pause)?.call();
+            if (onPause != null) {
+              onPause!();
+            } else {
+              player?.pause(isManual: true);
+            }
             SmartDialog.showToast('定时时间已到，已暂停');
           }
         }
