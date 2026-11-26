@@ -44,13 +44,13 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
   @override
   void initState() {
     super.initState();
-    liveRoomController.composerOpen = true;
+    liveController.composerOpen = true;
   }
 
   @override
   void dispose() {
-    liveRoomController.composerOpen = false;
-    liveRoomController.composerHeight.value = 0;
+    liveController.composerOpen = false;
+    liveController.composerHeight.value = 0;
     Get.delete<LiveEmotePanelController>(
       tag: liveController.roomId.toString(),
     );
@@ -64,7 +64,7 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
         alignment: Alignment.bottomCenter,
         child: LiveComposerSizeReporter(
           onHeightChanged: (height) {
-            if (mounted) liveRoomController.composerHeight.value = height;
+            if (mounted) liveController.composerHeight.value = height;
           },
           child: Container(
             constraints: const BoxConstraints(maxWidth: 640),
@@ -199,7 +199,7 @@ class _ReplyPageState extends CommonRichTextPubPageState<LiveSendDmPanel>
       }
       message = buffer.toString();
     }
-    final controller = liveRoomController;
+    final controller = liveController;
     final draft = _copyDraft(message);
     final sentAt = DateTime.now();
     final res = await LiveHttp.sendLiveMsg(

@@ -433,7 +433,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                   }
                 }
 
-                final cvId = controller.type == 'read'
+                final cvId = controller.type == .read
                     ? 'cv${controller.id}'
                     : controller.id;
 
