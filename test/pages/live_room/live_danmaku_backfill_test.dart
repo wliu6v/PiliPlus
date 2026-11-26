@@ -51,6 +51,14 @@ void main() {
     expect(_texts(missing), ['one', 'two']);
   });
 
+  test('a second identical prefetch adds nothing', () {
+    final history = [_msg('a', 'one'), _msg('b', 'two'), _msg('c', 'three')];
+    final first = LiveDanmakuBackfill.missing(shown: const [], history: history);
+    expect(_texts(first), ['one', 'two', 'three']);
+    final second = LiveDanmakuBackfill.missing(shown: first, history: history);
+    expect(second, isEmpty);
+  });
+
   test('messages without an id still dedupe by content', () {
     final missing = LiveDanmakuBackfill.missing(
       shown: [_msg('', 'one')],

@@ -37,6 +37,8 @@ mixin _LiveDMStreamMixin
 
   void startLiveMsgStream() {
     _wantMsgStream = true;
+    // Prefetch is guarded against overlapping calls; only kick it when the
+    // chat is still empty so a later reconnect uses backfill instead.
     if (messages.isEmpty) {
       prefetchDM();
       if (showSuperChat) getSuperChatMsg();

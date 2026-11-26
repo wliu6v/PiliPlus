@@ -12,6 +12,8 @@ mixin _LiveDMMixin
   bool autoScroll = true;
   late final disableAutoScroll = false.obs;
   late final ScrollController scrollController;
+  // startLiveMsgStream can fire twice before the first history response lands
+  bool _prefetchInFlight = false;
 
   @override
   void onInit() {
@@ -20,18 +22,30 @@ mixin _LiveDMMixin
   }
 
   Future<void> prefetchDM() async {
-    final res = await LiveHttp.liveRoomDmPrefetch(roomId: roomId);
-    if (res case Success(:final response)) {
-      if (response != null && response.isNotEmpty) {
-        messages.addAll(
-          response.where((item) => !isBlocked(item.text, item.extra.mid)),
-        );
-        scrollToBottom();
+    if (_prefetchInFlight) return;
+    _prefetchInFlight = true;
+    try {
+      final res = await LiveHttp.liveRoomDmPrefetch(roomId: roomId);
+      if (isClosed) return;
+      if (res case Success(:final response)) {
+        if (response != null && response.isNotEmpty) {
+          final missing = LiveDanmakuBackfill.missing(
+            shown: messages,
+            history: response.where(
+              (item) => !isBlocked(item.text, item.extra.mid),
+            ),
+          );
+          if (missing.isEmpty) return;
+          messages.addAll(missing);
+          scrollToBottom();
+        }
+      } else {
+        if (kDebugMode) {
+          Utils.reportError(res.toString());
+        }
       }
-    } else {
-      if (kDebugMode) {
-        Utils.reportError(res.toString());
-      }
+    } finally {
+      _prefetchInFlight = false;
     }
   }
 
